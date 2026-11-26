@@ -1,5 +1,5 @@
 import React,{useEffect,useState,useRef,useId} from 'react';
-import {CheckCheck,ChevronDown,Loader2,MessageCircle,Search,X} from 'lucide-react';
+import {ChevronDown,Loader2,MessageCircle,Search,X} from 'lucide-react';
 import {getCountries,getCountryCallingCode,parsePhoneNumberFromString,parseDigits} from 'libphonenumber-js/max';
 import {request} from './api';
 import {phonePreview} from './phone';
@@ -27,7 +27,7 @@ function findCountryFromPrefix(value,current){
 }
 
 export default function WhatsAppSend({stickerFile,batchRequest,resumeBatchId,onBatchCreated,onBusyChange,label,disabled=false}){
- const [available,setAvailable]=useState(null),[busy,setBusy]=useState(false),[open,setOpen]=useState(false),[pickerOpen,setPickerOpen]=useState(false),[query,setQuery]=useState(''),[phone,setPhone]=useState(''),[country,setCountry]=useState('NG'),[sent,setSent]=useState(null),[error,setError]=useState('');
+ const [available,setAvailable]=useState(null),[busy,setBusy]=useState(false),[open,setOpen]=useState(false),[pickerOpen,setPickerOpen]=useState(false),[query,setQuery]=useState(''),[phone,setPhone]=useState(''),[country,setCountry]=useState('NG'),[error,setError]=useState('');
  const attempt=useRef(null),action=useRef(null),mounted=useRef(true),phoneInput=useRef(null),searchInput=useRef(null),dialogRef=useRef(null),id=useId();
  const batchMode=!!batchRequest||!!resumeBatchId;
  const fileKey=stickerFile||resumeBatchId||JSON.stringify(batchRequest);
@@ -39,11 +39,11 @@ export default function WhatsAppSend({stickerFile,batchRequest,resumeBatchId,onB
 
  useEffect(()=>{
   let active=true,inFlight=false,controller;
-  async function refresh(){if(!active||inFlight||document.hidden)return;inFlight=true;controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),10000);try{const data=await request('/api/whatsapp/status',{signal:controller.signal});if(active)setAvailable(data.available===true);}catch{if(active)setAvailable(false);}finally{clearTimeout(timeout);inFlight=false;}}
+  async function refresh(){if(!active||inFlight||document.hidden)return;inFlight=true;controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),10000);try{const data=await request('/api/whatsapp/status',{signal:controller.signal});if(active)setAvailable(data.canQueue===true||data.available===true);}catch{if(active)setAvailable(false);}finally{clearTimeout(timeout);inFlight=false;}}
   refresh();const timer=setInterval(refresh,15000);window.addEventListener('online',refresh);window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);
   return()=>{active=false;clearInterval(timer);controller?.abort();window.removeEventListener('online',refresh);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh)};
  },[]);
- useEffect(()=>{attempt.current=null;action.current?.abort();setSent(null);setError('');setPhone('');setOpen(false);setBusy(false);},[fileKey]);
+ useEffect(()=>{attempt.current=null;action.current?.abort();setError('');setPhone('');setOpen(false);setBusy(false);},[fileKey]);
  useEffect(()=>{onBusyChange?.(busy);return()=>onBusyChange?.(false);},[busy,onBusyChange]);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;action.current?.abort()}},[]);
  useEffect(()=>{
@@ -58,7 +58,7 @@ export default function WhatsAppSend({stickerFile,batchRequest,resumeBatchId,onB
   if(detected&&detected.code!==country){setCountry(detected.code);}
   else if(/^\s*(?:\+|00)/.test(value)&&!value.replace(/\D/g,'').length)setCountry('NG');
  }
- function begin(){setError('');setPhone('');setSent(null);setPickerOpen(false);setQuery('');setOpen(true);}
+ function begin(){setError('');setPhone('');setPickerOpen(false);setQuery('');setOpen(true);}
  function close(){if(busy)return;setOpen(false);setPickerOpen(false);setQuery('');setError('');}
  function handleCancel(event){event.preventDefault();if(busy)return;if(pickerOpen){setPickerOpen(false);setQuery('');}else close();}
  function selectCountry(item){setCountry(item.code);setError('');attempt.current=null;setPickerOpen(false);setQuery('');}
@@ -68,25 +68,17 @@ export default function WhatsAppSend({stickerFile,batchRequest,resumeBatchId,onB
   const controller=new AbortController();action.current=controller;const timeout=setTimeout(()=>controller.abort(),60000);const requestId=attempt.current||(attempt.current=crypto.randomUUID().replaceAll('-',''));
   setBusy(true);setError('');
   try{
-   if(batchMode){
-    const path=resumeBatchId?`/api/whatsapp/batches/${resumeBatchId}/resume`:'/api/whatsapp/batches';
-    const data=await request(path,{method:'POST',signal:controller.signal,body:JSON.stringify({...batchRequest,requestId,phoneNumber:phone,country})});
-    if(mounted.current&&currentFile.current===fileKey){setOpen(false);setPhone('');attempt.current=null;onBatchCreated?.(data);}return;
-   }
-   for(;;){
-   const data=await request('/api/whatsapp/send',{method:'POST',signal:controller.signal,body:JSON.stringify({jobId,requestId,phoneNumber:phone,country})});
-   if(data.status==='delivered'&&typeof data.phoneNumber==='string'){if(mounted.current&&currentFile.current===fileKey){setSent(data.phoneNumber);setPhone('');setOpen(false);}break;}
-   if(['failed','expired'].includes(data.status)){attempt.current=null;throw new Error('The previous attempt failed. Check WhatsApp before sending again.');}
-   if(!['pending','sending'].includes(data.status))throw new Error('Could not confirm delivery. Please try again to check this request.');
-   await new Promise(resolve=>setTimeout(resolve,2000));
-  }}catch(error){if(mounted.current&&currentFile.current===fileKey){if(typeof error.code==='string'&&!['DELIVERY_UNCONFIRMED','OPERATION_TIMEOUT'].includes(error.code))attempt.current=null;setError(controller.signal.aborted?'This is taking longer than expected. Check WhatsApp, then retry here to check the same request.':error.message);}}
+   const path=resumeBatchId?`/api/whatsapp/batches/${resumeBatchId}/resume`:batchMode?'/api/whatsapp/batches':'/api/whatsapp/send';
+   const data=await request(path,{method:'POST',signal:controller.signal,body:JSON.stringify({...batchRequest,jobId,requestId,phoneNumber:phone,country})});
+   if(typeof data.id!=='string'||!Array.isArray(data.items))throw new Error('Could not confirm the queue. Retry to check this request.');
+   if(mounted.current&&currentFile.current===fileKey){setOpen(false);setPhone('');attempt.current=null;onBatchCreated?.(data);}
+  }catch(error){if(mounted.current&&currentFile.current===fileKey){setError(controller.signal.aborted?'Queue confirmation is taking longer than expected. Retry here to check the same request.':error.message);}}
   finally{clearTimeout(timeout);if(mounted.current&&currentFile.current===fileKey)setBusy(false);}
  }
  if(!jobId&&!batchMode)return null;
  return <div className="whatsapp-send">
   <button className="button primary whatsapp-primary" disabled={available!==true||disabled||busy} onClick={begin}>{available===null?<Loader2 size={20} className="spin"/>:<MessageCircle size={20}/ >}{label||'Send to WhatsApp'}</button>
-  {available===null?<p role="status">Checking WhatsApp availability…</p>:!available?<p role="status">WhatsApp delivery is offline. You can still download or share your sticker.</p>:busy?<p role="status">Checking the number on WhatsApp and sending your sticker…</p>:null}
-  {sent&&<div className="whatsapp-success" role="status"><CheckCheck size={18}/><span>Sticker sent to {sent}.</span><button type="button" className="whatsapp-text-button" onClick={begin}>Send to another number</button></div>}
+  {available===null?<p role="status">Checking WhatsApp availability…</p>:!available?<p role="status">WhatsApp delivery is offline. You can still download or share your sticker.</p>:busy?<p role="status">Adding to the WhatsApp queue…</p>:null}
   <dialog ref={dialogRef} className="whatsapp-dialog" aria-labelledby={id+'-title'} aria-describedby={id+'-description'} onCancel={handleCancel} onClick={event=>{if(event.target===dialogRef.current)close();}}>
    <div className="whatsapp-dialog-inner">
     <div className="whatsapp-dialog-heading"><div><span className="whatsapp-dialog-icon"><MessageCircle size={20}/></span><h2 id={id+'-title'}>{pickerOpen?'Choose a country':resumeBatchId?'Continue your WhatsApp queue':batchMode?`Send ${batchRequest.candidateIds.length} stickers to WhatsApp`:'Send sticker to WhatsApp'}</h2></div><button className="whatsapp-dialog-close" type="button" aria-label="Close" disabled={busy} onClick={close}><X size={20}/></button></div>
@@ -98,9 +90,9 @@ export default function WhatsAppSend({stickerFile,batchRequest,resumeBatchId,onB
      <label htmlFor={id+'-phone'}>Your WhatsApp number</label>
      <div className="whatsapp-phone-control"><button type="button" className="whatsapp-country-button" aria-label={`Country: ${selected.name}, +${selected.callingCode}. Choose country`} disabled={busy} onClick={()=>setPickerOpen(true)}><span className="whatsapp-flag" aria-hidden="true">{flagFor(selected.code)}</span><span>+{selected.callingCode}</span><ChevronDown size={17}/></button><input ref={phoneInput} id={id+'-phone'} type="tel" autoComplete="tel-national" inputMode="tel" maxLength={80} placeholder={country==='US'?'(000) 000-0000':'000 000 0000'} value={phone} required disabled={busy} aria-describedby={id+'-preview '+id+'-privacy'} onChange={event=>changePhone(event.target.value)}/></div>
      <p id={id+'-preview'} className="whatsapp-phone-preview">{preview?`We’ll send to ${preview}`:'Type a country name or calling code, or choose from the flag menu.'}</p>
-     <small id={id+'-privacy'} className="whatsapp-privacy-note">Your number isn’t saved in Sticker Studio’s delivery history. You’ll need to enter it again whenever you want a sticker on WhatsApp.</small>
+     <small id={id+'-privacy'} className="whatsapp-privacy-note">Your number is encrypted while this delivery is queued. The queue can continue after you close this page.</small>
      {error&&<p className="whatsapp-send-error" role="alert">{error}</p>}
-     <button className="button primary whatsapp-submit" type="submit" disabled={busy||available!==true||!preview}>{busy?<Loader2 size={20} className="spin"/>:<MessageCircle size={20}/ >}{busy?(batchMode?'Adding to queue…':'Checking and sending…'):resumeBatchId?'Continue queue':batchMode?'Queue stickers':'Send sticker'}</button>
+     <button className="button primary whatsapp-submit" type="submit" disabled={busy||available!==true||!preview}>{busy?<Loader2 size={20} className="spin"/>:<MessageCircle size={20}/ >}{busy?'Adding to queue…':resumeBatchId?'Continue queue':batchMode?'Queue stickers':'Queue sticker'}</button>
      <button className="whatsapp-text-button whatsapp-cancel" type="button" disabled={busy} onClick={close}>Cancel</button>
     </form>}
    </div>
