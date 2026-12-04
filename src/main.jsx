@@ -47,7 +47,7 @@ function App(){
      {view==='landing'&&<><AccentMarks className="landing-title-marks" color="lime"/><p className="hero-subtitle">From the comments to your camera roll.</p></>}
      {view==='gallery'&&<div className="gallery-description">
       <p>{discovery.scope==='video'?'Browse the stickers and photos returned from this video’s comments and replies.':'Only media attached to the comment in your link appears here.'}</p>
-      {discovery.scope==='video'&&discovery.coverage&&<p className="coverage-note"><Info size={17} aria-hidden="true"/><span>{discovery.coverage.scannedComments} comments and replies checked. {discovery.coverage.complete?'Reached the end of the available comments.':'Some comments may be hidden or unavailable; these counts cover the media returned.'}{discovery.counts?.unavailable>0?` ${discovery.counts.unavailable} files are unavailable.`:''}</span></p>}
+      {discovery.scope==='video'&&discovery.coverage&&<p className="coverage-note"><Info size={17} aria-hidden="true"/><span>{discovery.coverage.scannedComments} comments and replies checked. {discovery.coverage.complete?'Reached the end of the available comments.':discovery.coverage.stopReason==='timeout'||discovery.coverage.stopReason==='scan_limit'?'The scan reached its limit. Showing the media found so far.':'Some comments may be hidden or unavailable. Showing the media returned.'}{discovery.counts?.unavailable>0?` ${discovery.counts.unavailable} files are unavailable.`:''}</span></p>}
      </div>}
      {busy&&view==='gallery'&&<p className="working-status" role="status"><Loader2 className="spin" size={19}/>{stage}…</p>}
      {error&&view==='gallery'&&<p className="inline-error" role="alert"><AlertCircle size={18}/>{error}</p>}
@@ -78,7 +78,7 @@ function App(){
     </section>
    </>}
 
-   {view==='ready'&&<section className="result-stage" aria-label="Download your reaction"><Wave variant="ready"/><ResultCard studio={studio}/></section>}
+   {view==='ready'&&<section className="result-stage" aria-label="Download your reaction"><Wave variant="ready"/><ResultCard studio={studio} bulk={bulk}/></section>}
 
    {view==='gallery'&&<section className="gallery-stage">
     <Wave variant="gallery" className="gallery-lime-wave"/><Wave variant="ready" className="gallery-cream-wave"/>

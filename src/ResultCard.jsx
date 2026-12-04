@@ -6,7 +6,7 @@ const WhatsAppSend=lazy(()=>import('./WhatsAppSend'));
 
 const formatBytes=value=>value>=1024?`${(value/1024).toFixed(value>10240?0:1)} KB`:`${value} B`;
 
-export default function ResultCard({studio}){
+export default function ResultCard({studio,bulk}){
  const {result,playing,still,setPlaying,save,share,downloadBusy,sharing,discovery,backToResults,run,url}=studio;
  const isPhoto=result.source?.type==='photo';
  const originalOnly=!result.stickerFile;
@@ -24,7 +24,7 @@ export default function ResultCard({studio}){
      {result.source?.text&&<p className="comment-bubble">{result.source.text}</p>}
      {result.sourceMode==='saved_example'&&<p className="example-note">An animated TikTok sticker, saved for you to try.</p>}
     </div>
-    {!isPhoto&&result.stickerFile&&<Suspense fallback={<p className="whatsapp-unavailable" role="status">Loading WhatsApp delivery…</p>}><WhatsAppSend stickerFile={result.stickerFile}/></Suspense>}
+    {!isPhoto&&result.stickerFile&&<Suspense fallback={<p className="whatsapp-unavailable" role="status">Loading WhatsApp delivery…</p>}><WhatsAppSend stickerFile={result.stickerFile} onBatchCreated={bulk.rememberQueue} disabled={bulk.activeQueue}/></Suspense>}
     <div className="result-actions">
      <button className="button primary" aria-label={originalOnly?'Download original':'Download sticker'} onClick={()=>save(originalOnly)} disabled={downloadBusy}>{downloadBusy?<Loader2 className="spin" size={25}/>:<Download size={28}/>}Download</button>
      <button className="button secondary" onClick={share} disabled={sharing}>{sharing?<Loader2 className="spin" size={24}/>:<Upload size={26}/>}Share</button>

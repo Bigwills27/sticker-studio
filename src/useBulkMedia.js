@@ -19,7 +19,7 @@ export default function useBulkMedia(discovery,notify){
   if(!batchId)return;
   let active=true,inFlight=false,finished=false,controller;
   async function refresh(){
-   if(!active||inFlight||finished)return;
+   if(!active||inFlight||finished||document.hidden)return;
    inFlight=true;controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);
    try{
     const data=await request(`/api/whatsapp/batches/${batchId}`,{signal:controller.signal});
@@ -27,8 +27,8 @@ export default function useBulkMedia(discovery,notify){
    }catch(error){if(active){setQueueError(error.name==='AbortError'?'The queue is taking a little longer to respond. Reconnecting…':error.message);if(error.status===404){setQueue({id:batchId,status:'unavailable',items:[]});finished=true;}}}
    finally{clearTimeout(timer);inFlight=false;}
   }
-  refresh();const timer=setInterval(refresh,2000);window.addEventListener('online',refresh);window.addEventListener('focus',refresh);
-  return()=>{active=false;controller?.abort();clearInterval(timer);window.removeEventListener('online',refresh);window.removeEventListener('focus',refresh);};
+  refresh();const timer=setInterval(refresh,2000);window.addEventListener('online',refresh);window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);
+  return()=>{active=false;controller?.abort();clearInterval(timer);window.removeEventListener('online',refresh);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
  },[batchId]);
  const activeQueue=!!batchId&&(!queue||activeStatuses.has(queue.status));
  function toggle(id){if(submitting||!selecting||!available.some(item=>item.id===id))return;setSelectedIds(previous=>{const next=new Set(previous);if(next.has(id))next.delete(id);else if(next.size<LIMIT)next.add(id);return next;});}
